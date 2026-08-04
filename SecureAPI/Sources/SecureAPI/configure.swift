@@ -1,6 +1,7 @@
-import NIOSSL
 import Fluent
 import FluentPostgresDriver
+import JWT
+import NIOSSL
 import Vapor
 
 /// configures your application
@@ -25,6 +26,20 @@ func configure(_ app: Application) async throws {
         database: databaseName,
         tls: .prefer(try .init(configuration: .clientDefault)))
     ), as: .psql)
+
+    guard let jwtSecret = Environment.get("JWT_SECRET"),
+          jwtSecret.utf8.count >= 32
+    else {
+        throw Abort(
+            .internalServerError,
+            reason: "JWT_SECRET must contain at least 32 bytes"
+        )
+    }
+
+    await app.jwt.keys.add(
+        hmac: .init(from: jwtSecret),
+        digestAlgorithm: .sha256
+    )
 
     // add migrations
     app.migrations.add(CreateUser())

@@ -1,5 +1,6 @@
 import Fluent
 import Foundation
+import JWT
 import Vapor
 
 struct AuthController: RouteCollection {
@@ -7,6 +8,7 @@ struct AuthController: RouteCollection {
         let auth = routes.grouped("auth")
         auth.post("register", use: register)
         auth.post("login", use: login)
+        auth.get("me", use: me)
     }
 
     @Sendable
@@ -42,7 +44,7 @@ struct AuthController: RouteCollection {
     }
 
     @Sendable
-    func login(request: Request) async throws -> UserResponse {
+    func login(request: Request) async throws -> AuthResponse {
         try LoginRequest.validate(content: request)
         let input = try request.content.decode(LoginRequest.self)
 
@@ -70,6 +72,29 @@ struct AuthController: RouteCollection {
                 .unauthorized,
                 reason: "Invalid email or password"
             )
+        }
+
+        let payload = try AccessTokenPayload(user: user)
+        let accessToken = try await request.jwt.sign(payload)
+
+        return try AuthResponse(
+            accessToken: accessToken,
+            user: user
+        )
+    }
+
+    @Sendable
+    func me(request: Request) async throws -> UserResponse {
+        let payload = try await request.jwt.verify(
+            as: AccessTokenPayload.self
+        )
+
+        guard let userID = UUID(uuidString: payload.subject.value) else {
+            throw Abort(.unauthorized)
+        }
+
+        guard let user = try await User.find(userID, on: request.db) else {
+            throw Abort(.unauthorized)
         }
 
         return try UserResponse(user: user)

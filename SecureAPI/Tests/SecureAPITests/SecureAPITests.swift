@@ -98,4 +98,67 @@ struct SecureAPITests {
             )
         }
     }
+
+    @Test("User can login")
+    func login() async throws {
+        try await withApp { app in
+            let password = "a-secure-password"
+            let user = try User(
+                email: "learner@example.com",
+                passwordHash: Bcrypt.hash(password)
+            )
+
+            try await user.create(on: app.db)
+
+            let input = LoginRequest(
+                email: "LEARNER@example.com",
+                password: password
+            )
+
+            try await app.testing().test(
+                .POST,
+                "api/v1/auth/login",
+                beforeRequest: { request in
+                    try request.content.encode(input)
+                },
+                afterResponse: { response async throws in
+                    #expect(response.status == .ok)
+
+                    let responseUser = try response.content
+                        .decode(UserResponse.self)
+
+                    #expect(responseUser.id == user.id)
+                    #expect(responseUser.email == user.email)
+                }
+            )
+        }
+    }
+
+    @Test("Incorrect password is rejected")
+    func incorrectPassword() async throws {
+        try await withApp { app in
+            let user = try User(
+                email: "learner@example.com",
+                passwordHash: Bcrypt.hash("correct-password")
+            )
+
+            try await user.create(on: app.db)
+
+            let input = LoginRequest(
+                email: user.email,
+                password: "incorrect-password"
+            )
+
+            try await app.testing().test(
+                .POST,
+                "api/v1/auth/login",
+                beforeRequest: { request in
+                    try request.content.encode(input)
+                },
+                afterResponse: { response async in
+                    #expect(response.status == .unauthorized)
+                }
+            )
+        }
+    }
 }

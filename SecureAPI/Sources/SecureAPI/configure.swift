@@ -17,6 +17,9 @@ func configure(_ app: Application) async throws {
         tls: .prefer(try .init(configuration: .clientDefault)))
     ), as: .psql)
 
+    // add migrations
+    app.migrations.add(CreateUser())
+
     // register routes
     try routes(app)
 }

@@ -9,4 +9,8 @@ func routes(_ app: Application) throws {
     app.get("hello") { req async -> String in
         "Hello, world!"
     }
+
+    try app
+        .grouped("api", "v1")
+        .register(collection: AuthController())
 }

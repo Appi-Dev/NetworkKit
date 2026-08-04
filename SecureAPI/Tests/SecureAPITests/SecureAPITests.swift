@@ -29,4 +29,73 @@ struct SecureAPITests {
             })
         }
     }
+
+    @Test("Registering a user")
+    func registerUser() async throws {
+        try await withApp { app in
+            let input = RegisterRequest(
+                email: "LEARNER@example.com",
+                password: "a-secure-password"
+            )
+
+            try await app.testing().test(
+                .POST,
+                "api/v1/auth/register",
+                beforeRequest: { request in
+                    try request.content.encode(input)
+                },
+                afterResponse: { response async throws in
+                    #expect(response.status == .ok)
+
+                    let user = try response.content.decode(UserResponse.self)
+
+                    #expect(user.email == "learner@example.com")
+                    #expect(user.role == .user)
+                }
+            )
+
+            let storedUser = try await User.query(on: app.db).first()
+
+            #expect(storedUser != nil)
+            #expect(storedUser?.passwordHash != input.password)
+
+            if let storedUser {
+                #expect(
+                    try Bcrypt.verify(
+                        input.password,
+                        created: storedUser.passwordHash
+                    )
+                )
+            }
+        }
+    }
+
+    @Test("Duplicate email is rejected")
+    func duplicateEmail() async throws {
+        try await withApp { app in
+            let input = RegisterRequest(
+                email: "learner@example.com",
+                password: "a-secure-password"
+            )
+
+            try await app.testing().test(
+                .POST,
+                "api/v1/auth/register",
+                beforeRequest: { request in
+                    try request.content.encode(input)
+                }
+            )
+
+            try await app.testing().test(
+                .POST,
+                "api/v1/auth/register",
+                beforeRequest: { request in
+                    try request.content.encode(input)
+                },
+                afterResponse: { response async in
+                    #expect(response.status == .conflict)
+                }
+            )
+        }
+    }
 }

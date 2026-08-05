@@ -1,6 +1,6 @@
 import Foundation
 
-actor URLSessionAPIClient: APIClient {
+nonisolated actor URLSessionAPIClient: APIClient {
     private let baseURL: URL
     private let session: URLSession
     private let decoder: JSONDecoder
@@ -67,6 +67,11 @@ actor URLSessionAPIClient: APIClient {
                 statusCode: httpResponse.statusCode,
                 message: errorResponse?.reason
             )
+        }
+
+        if data.isEmpty,
+           let emptyResponse = EmptyResponse() as? Response {
+            return emptyResponse
         }
 
         do {
